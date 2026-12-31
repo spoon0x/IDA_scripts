@@ -501,6 +501,19 @@ def createFakeDev(uc, drvObj, extSize, devType, characteristics, devName = "<Non
 
 #uc hooks
 
+def stdRet(uc, regWrites = [(UC_X86_REG_RAX, 0)]):
+    rsp = uc.reg_read(UC_X86_REG_RSP)
+    retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
+    uc.reg_write(UC_X86_REG_RSP, rsp + 8)
+    uc.reg_write(UC_X86_REG_RIP, retAddy)
+
+    for reg, val in regWrites:
+        uc.reg_write(reg, val)
+    
+    
+    
+
+
 def hook_mem_unmapped(uc, access, address, size, value, userData):
 
     """
@@ -557,9 +570,7 @@ def hook_code(uc, address, size, userData):
             #cleanup and return
             rsp = uc.reg_read(UC_X86_REG_RSP)
             retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-            uc.reg_write(UC_X86_REG_RAX, importAddy)
-            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            
 
             #track if the import gets saved anywhere
             storedAddy = trackRegStorage(retAddy, "rax", 15)
@@ -574,6 +585,8 @@ def hook_code(uc, address, size, userData):
 
                 print(f"{importName} written to {storageName}(qword_{storedAddy:X})") 
 
+            stdRet(uc, [(UC_X86_REG_RAX, importAddy)])
+
             return
 
 
@@ -587,11 +600,7 @@ def hook_code(uc, address, size, userData):
             next_heap_addy += ((allocSize if allocSize > 0 else 0x1000) + 0xFFF) & ~0xFFF
             print(f"    - Allocated {hex(allocSize)} bytes at {hex(allocAddy)}")
             
-            rsp = uc.reg_read(UC_X86_REG_RSP)
-            retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-            uc.reg_write(UC_X86_REG_RAX, allocAddy)
-            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            stdRet(uc, [(UC_X86_REG_RAX, allocAddy)])
             return
 
 
@@ -652,7 +661,7 @@ def hook_code(uc, address, size, userData):
 
             print(f"    - RtlCompareUnicodeString(\"{src1}\", \"{src2}\", {CaseInSensitive})")
 
-            if CaseInSensitive == 0:
+            if CaseInSensitive:
                 src1 = src1.lower()
                 src2 = src2.lower()
                 
@@ -663,11 +672,7 @@ def hook_code(uc, address, size, userData):
             else:
                 ret = 1
 
-            rsp = uc.reg_read(UC_X86_REG_RSP)
-            retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-            uc.reg_write(UC_X86_REG_RAX, ret)
-            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            stdRet(uc, [(UC_X86_REG_RAX, ret)])
             return
 
 
@@ -727,32 +732,21 @@ def hook_code(uc, address, size, userData):
             else:
                 print(f"    [-] IofCompleteRequest failed. Null rcx")
 
-            rsp = uc.reg_read(UC_X86_REG_RSP)
-            retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            stdRet(uc, [])
             return
 
         
         #always true
         if "SeSinglePrivilegeCheck" in funcName:
             print(f"    - SeSinglePrivilegeCheck returning true")
-            rsp = uc.reg_read(UC_X86_REG_RSP)
-            retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-            uc.reg_write(UC_X86_REG_RAX, 1)
-            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            stdRet(uc, [(UC_X86_REG_RAX, 1)])
             return
 
 
 
 
         #normal ret with STATUS_SUCCESS
-        rsp = uc.reg_read(UC_X86_REG_RSP)
-        retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
-        uc.reg_write(UC_X86_REG_RSP, rsp + 8)
-        uc.reg_write(UC_X86_REG_RAX, 0)
-        uc.reg_write(UC_X86_REG_RIP, retAddy)
+        stdRet(uc)
 
 
 
@@ -893,7 +887,7 @@ def emulateDriver():
 
     print(f"\n\n[+] Calling DeviceIoControl")
     try:
-        #iomap
+        #iomap example
         status, outSize, outBytes = sendDeviceIoControl(
             uc,
             FAKE_DRIVER_OBJ,
@@ -902,6 +896,7 @@ def emulateDriver():
             bytesIn = struct.pack("<IIQ", 0, 0, 0),
             outBytesLen = 16,
         )    
+
     except:
         pass
 
