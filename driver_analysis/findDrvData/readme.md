@@ -41,6 +41,11 @@ Creates a fake `DEVICE_OBJECT` and saves the important data inside a dictionary.
 
 Reads `Irp->IoStatus.Status` and `Irp->IoStatus.Information`, returns without overwriting `rax`
 
+**Checks**
+
+`SeSinglePrivilegeCheck`
+
+Hooks privilege checks to always return true
 
 **Memory**
 
