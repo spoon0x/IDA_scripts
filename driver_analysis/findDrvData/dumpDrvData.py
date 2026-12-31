@@ -341,7 +341,7 @@ def dumpDevObj(uc, drvObjAddy):
         return
 
     alreadyDumped = set()
-    idx = 0
+    i = 0
 
     while currDev != 0 and currDev not in alreadyDumped:
         alreadyDumped.add(currDev)
@@ -363,7 +363,7 @@ def dumpDevObj(uc, drvObjAddy):
         links = ", ".join(savedData.get("sym_links", [])) or "<None>"
         typeName = FILE_DEVICE_TYPES.get(devType, "UNKNOWN")
 
-        print(f"  {'[Device {idx}]':<22}: {hex(currDev)} (NextDevice: {hex(nextDev)})")
+        print(f"  {f'[Device {i}]':<22}: {hex(currDev)} (NextDevice: {hex(nextDev)})")
         print(f"    {'DeviceName':<20}: {devName}")
         print(f"    {'SymbolicLinks':<20}: {links}")
         print(f"    {'DeviceType':<20}: {hex(devType)} ({typeName})")
@@ -382,7 +382,7 @@ def dumpDevObj(uc, drvObjAddy):
                 pass
 
         currDev = nextDev
-        idx += 1
+        i += 1
 
     print("=" * 50 + "\n")
 
@@ -734,6 +734,18 @@ def hook_code(uc, address, size, userData):
             return
 
         
+        #always true
+        if "SeSinglePrivilegeCheck" in funcName:
+            print(f"    - SeSinglePrivilegeCheck returning true")
+            rsp = uc.reg_read(UC_X86_REG_RSP)
+            retAddy = struct.unpack("<Q", uc.mem_read(rsp, 8))[0]
+            uc.reg_write(UC_X86_REG_RSP, rsp + 8)
+            uc.reg_write(UC_X86_REG_RAX, 1)
+            uc.reg_write(UC_X86_REG_RIP, retAddy)
+            return
+
+
+
 
         #normal ret with STATUS_SUCCESS
         rsp = uc.reg_read(UC_X86_REG_RSP)
@@ -896,3 +908,4 @@ def emulateDriver():
 
 if __name__ == "__main__":
     emulateDriver()
+    #print(unicorn.__version__) 
